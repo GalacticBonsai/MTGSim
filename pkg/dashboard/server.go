@@ -173,11 +173,12 @@ func (s *Server) SetJobStatusProvider(fn JobStatusProvider) { s.jobStatusProvide
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
-		log.Printf("AUTH ENTER: authConfigured=%t method=%q path=%q host=%q authHeaderPresent=%t", s.authToken != "", r.Method, r.URL.Path, r.Host, authHeader != "")
-		log.Printf("AUTH ENTER: authEnabled=%t method=%q path=%q host=%q authHeaderPresent=%t", s.authToken != "", r.Method, r.URL.Path, r.Host, authHeaderPresent)
+		log.Printf("AUTH ENTER: authConfigured=%t method=%q path=%q host=%q authHeaderPresent=%v", s.authToken != "", r.Method, r.URL.Path, r.Host, authHeader != "")
+		log.Printf("AUTH ENTER: authEnabled=%t method=%q path=%q host=%q", s.authToken != "", r.Method, r.URL.Path, r.Host)
 		if s.authToken == "" {
 			next(w, r)
 			return
+		}
 		if authHeader != "Bearer "+s.authToken {
 			log.Printf("AUTH MISMATCH: method=%q path=%q host=%q authHeaderPresent=%t", r.Method, r.URL.Path, r.Host, authHeader != "")
 			log.Printf("AUTH MISMATCH: method=%q path=%q host=%q", r.Method, r.URL.Path, r.Host)

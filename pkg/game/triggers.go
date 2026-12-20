@@ -1,6 +1,9 @@
 package game
 
-import "sort"
+import (
+	"fmt"
+	"sort"
+)
 
 // Trigger is a simple event-based action.
 //
@@ -81,6 +84,54 @@ func (g *Game) ProcessPendingTriggers() {
 		}
 	}
 	g.pendingTriggers = nil
+}
+
+// ProcessPendingTriggersOnStack drains pending triggers and puts each on the stack
+// via a priority round (CR 603.3). It assumes g.SetStack() has been called with
+// a SimpleStack implementation before calling this method.
+func (g *Game) ProcessPendingTriggersOnStack() {
+	triggers := g.DrainPendingTriggers()
+	if len(triggers) == 0 {
+		return
+	}
+	// Ensure casting is initialized
+	g.ensureCasting()
+
+	// Sort triggers back into APNAP order for stack processing
+	type pending struct {
+		idx     int
+		apnap   int
+		trigger *Trigger
+		event   Event
+	}
+	sorted := make([]pending, len(triggers))
+	for i, pt := range triggers {
+		ctrl := pt.Trigger.Controller
+		apnap := g.apnapPosition(ctrl)
+		sorted[i] = pending{
+			idx:     -1, // not used after sorting by apnap
+			apnap:   apnap,
+			trigger: pt.Trigger,
+			event:   pt.Event,
+		}
+	}
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].apnap != sorted[j].apnap {
+			return sorted[i].apnap < sorted[j].apnap
+		}
+		return sorted[i].idx < sorted[j].idx
+	})
+
+	// Put each ability on the stack
+	for _, s := range sorted {
+		if s.trigger != nil && s.trigger.Action != nil {
+			g.casting.stack.AddAbility(
+				fmt.Sprintf("trigger_event_type_%d", int(s.event.Type)),
+				s.trigger.Controller,
+				func(g *Game, e Event) { s.trigger.Action(g, e) },
+			)
+		}
+	}
 }
 
 // apnapPosition returns 0 for the active player, then 1..n-1 walking
