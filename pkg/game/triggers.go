@@ -1,6 +1,9 @@
 package game
 
-import "sort"
+import (
+	"fmt"
+	"sort"
+)
 
 // Trigger is a simple event-based action.
 //
@@ -81,6 +84,32 @@ func (g *Game) ProcessPendingTriggers() {
 		}
 	}
 	g.pendingTriggers = nil
+}
+
+// ProcessPendingTriggersOnStack drains pending triggers and puts each on the
+// stack in APNAP order (CR 603.3). Callers must resolve the injected stack with
+// a priority round after this returns; the simulation turn loop uses
+// StackAwareHandler.ProcessPendingGameTriggers for full priority handling.
+func (g *Game) ProcessPendingTriggersOnStack() {
+	if g.casting == nil || g.casting.stack == nil {
+		return
+	}
+	triggers := g.DrainPendingTriggers()
+	for _, pt := range triggers {
+		if pt.Trigger == nil || pt.Trigger.Action == nil {
+			continue
+		}
+		trigger := pt.Trigger
+		event := pt.Event
+		if err := g.casting.stack.AddAbility(
+			fmt.Sprintf("trigger_event_type_%d", int(event.Type)),
+			trigger.Controller,
+			func(game *Game) { trigger.Action(game, event) },
+		); err != nil {
+			// Never silently drop a trigger if the stack rejects it.
+			trigger.Action(g, event)
+		}
+	}
 }
 
 // apnapPosition returns 0 for the active player, then 1..n-1 walking

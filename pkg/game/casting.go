@@ -5,6 +5,7 @@ package game
 // implemented by an adapter that wraps the real ability stack.
 type SimpleStack interface {
 	EnqueueSpell(name string, cmc int, manaCost string, typeLine string, controller any, targets []any) error
+	AddAbility(name string, controller any, action func(*Game)) error
 	Size() int
 }
 
