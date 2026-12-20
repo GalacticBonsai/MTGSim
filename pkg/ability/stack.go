@@ -20,6 +20,10 @@ type StackItem struct {
 	Countered   bool
 	Fizzled     bool
 	Description string
+	// ResolveFunc, when set on a StackItemAbility, runs instead of Ability.Effects
+	// when the item resolves. It bridges game-layer triggered abilities without
+	// making pkg/ability import pkg/game.
+	ResolveFunc func()
 }
 
 // StackItemType represents the type of item on the stack
@@ -146,6 +150,22 @@ func (s *Stack) AddAbility(ability *Ability, controller AbilityPlayer, targets [
 		Source:      ability.Source,
 		Targets:     targets,
 		Description: fmt.Sprintf("%s (ability)", ability.Name),
+	}
+	s.lastCastItem = item
+	s.Push(item)
+}
+
+// AddCustomAbility pushes an ability with a custom resolution callback onto the
+// stack. The callback runs only when the item resolves (after every player has
+// passed priority), matching CR 603.3 for triggered abilities.
+func (s *Stack) AddCustomAbility(name string, controller AbilityPlayer, resolve func()) {
+	item := &StackItem{
+		ID:          uuid.New(),
+		Type:        StackItemAbility,
+		Ability:     &Ability{ID: uuid.New(), Name: name},
+		Controller:  controller,
+		Description: fmt.Sprintf("%s (ability)", name),
+		ResolveFunc: resolve,
 	}
 	s.lastCastItem = item
 	s.Push(item)
@@ -346,6 +366,11 @@ func (s *Stack) resolveSpell(item *StackItem) error {
 }
 
 func (s *Stack) resolveAbility(item *StackItem) error {
+	if item.ResolveFunc != nil {
+		item.ResolveFunc()
+		logger.LogCard("%s resolved", item.Description)
+		return nil
+	}
 	if item.Ability == nil {
 		return fmt.Errorf("ability item has no ability")
 	}

@@ -24,12 +24,12 @@ import (
 
 // CLI flags
 var (
-	gamesFlag      = flag.Int("games", 100, "Number of games to simulate")
-	decksDirFlag   = flag.String("decks", "decks/1v1", "Directory containing .deck files (searched recursively)")
-	swapNFlag      = flag.Int("swap", 0, "Number of sideboard cards to swap into the main deck each game")
-	verbosityFlag  = flag.Int("v", 1, "Verbosity: 0=minimal, 1=summary, 2=per-game details")
-	logLevelFlag   = flag.String("log", "META", "Log level (META, GAME, PLAYER, CARD)")
-	cardStatsFlag  = flag.String("card-stats", "card_library.json", "Path to a JSON file for persistent global card stats (loads existing, merges new, saves on exit)")
+	gamesFlag     = flag.Int("games", 100, "Number of games to simulate")
+	decksDirFlag  = flag.String("decks", "decks/1v1", "Directory containing .deck files (searched recursively)")
+	swapNFlag     = flag.Int("swap", 0, "Number of sideboard cards to swap into the main deck each game")
+	verbosityFlag = flag.Int("v", 1, "Verbosity: 0=minimal, 1=summary, 2=per-game details")
+	logLevelFlag  = flag.String("log", "META", "Log level (META, GAME, PLAYER, CARD)")
+	cardStatsFlag = flag.String("card-stats", "card_library.json", "Path to a JSON file for persistent global card stats (loads existing, merges new, saves on exit)")
 )
 
 // Stats accumulators
@@ -355,6 +355,29 @@ func (a *abilityStackAdapter) EnqueueSpell(name string, _ int, manaCost string, 
 		}
 	}
 	return a.sce.CastSpell(cc, c, targets)
+}
+
+// AddAbility pushes a game-layer triggered ability onto the real ability stack as
+// a custom resolving ability (CR 603.3).
+func (a *abilityStackAdapter) AddAbility(name string, controller any, action func(*game.Game)) error {
+	var c abil.AbilityPlayer
+	if p, ok := controller.(abil.AbilityPlayer); ok {
+		c = p
+	} else if gp, ok := controller.(*game.Player); ok && a.gs != nil {
+		c = a.gs.GetPlayer(gp.GetName())
+	}
+	if c == nil {
+		return fmt.Errorf("invalid controller type for ability %s", name)
+	}
+	if a.sce == nil || a.sce.GetStack() == nil {
+		return fmt.Errorf("ability stack not initialized")
+	}
+	a.sce.GetStack().AddCustomAbility(name, c, func() {
+		if action != nil && a.gs != nil && a.gs.G != nil {
+			action(a.gs.G)
+		}
+	})
+	return nil
 }
 
 func (a *abilityStackAdapter) Size() int { return a.sce.GetStack().Size() }

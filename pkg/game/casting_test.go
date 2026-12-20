@@ -22,8 +22,8 @@ func (p *tdPlayer) GetHand() []any                     { return nil }
 func (p *tdPlayer) AddCardToHand(any)                  {}
 func (p *tdPlayer) GetCreatures() []any                { return nil }
 func (p *tdPlayer) GetLands() []any                    { return nil }
-func (p *tdPlayer) CanPayCost(c ability.Cost) bool        { return true }
-func (p *tdPlayer) PayCost(c ability.Cost) error          { return nil }
+func (p *tdPlayer) CanPayCost(c ability.Cost) bool     { return true }
+func (p *tdPlayer) PayCost(c ability.Cost) error       { return nil }
 func (p *tdPlayer) GetManaPool() map[game.ManaType]int { return map[game.ManaType]int{} }
 
 type tdGameState struct {
@@ -39,25 +39,25 @@ func (gs *tdGameState) GetPlayer(name string) ability.AbilityPlayer {
 	}
 	return nil
 }
-func (gs *tdGameState) GetAllPlayers() []ability.AbilityPlayer                  { return gs.players }
-func (gs *tdGameState) GetCurrentPlayer() ability.AbilityPlayer                 { return gs.active }
-func (gs *tdGameState) GetActivePlayer() ability.AbilityPlayer                  { return gs.active }
-func (gs *tdGameState) IsMainPhase() bool                                    { return true }
-func (gs *tdGameState) IsCombatPhase() bool                                  { return false }
-func (gs *tdGameState) CanActivateAbilities() bool                           { return true }
-func (gs *tdGameState) AddManaToPool(ability.AbilityPlayer, game.ManaType, int) {}
-func (gs *tdGameState) DealDamage(source any, target any, amount int)        {}
-func (gs *tdGameState) DrawCards(ability.AbilityPlayer, int)                    {}
-func (gs *tdGameState) GainLife(ability.AbilityPlayer, int)                     {}
-func (gs *tdGameState) LoseLife(ability.AbilityPlayer, int)                     {}
-func (gs *tdGameState) DiscardCards(ability.AbilityPlayer, int)                 {}
-func (gs *tdGameState) SearchLibrary(ability.AbilityPlayer, int)                {}
-func (gs *tdGameState) CreateToken(ability.AbilityPlayer, game.SimpleCard)      {}
-func (gs *tdGameState) PreventDamage(any, int)                               {}
+func (gs *tdGameState) GetAllPlayers() []ability.AbilityPlayer                   { return gs.players }
+func (gs *tdGameState) GetCurrentPlayer() ability.AbilityPlayer                  { return gs.active }
+func (gs *tdGameState) GetActivePlayer() ability.AbilityPlayer                   { return gs.active }
+func (gs *tdGameState) IsMainPhase() bool                                        { return true }
+func (gs *tdGameState) IsCombatPhase() bool                                      { return false }
+func (gs *tdGameState) CanActivateAbilities() bool                               { return true }
+func (gs *tdGameState) AddManaToPool(ability.AbilityPlayer, game.ManaType, int)  {}
+func (gs *tdGameState) DealDamage(source any, target any, amount int)            {}
+func (gs *tdGameState) DrawCards(ability.AbilityPlayer, int)                     {}
+func (gs *tdGameState) GainLife(ability.AbilityPlayer, int)                      {}
+func (gs *tdGameState) LoseLife(ability.AbilityPlayer, int)                      {}
+func (gs *tdGameState) DiscardCards(ability.AbilityPlayer, int)                  {}
+func (gs *tdGameState) SearchLibrary(ability.AbilityPlayer, int)                 {}
+func (gs *tdGameState) CreateToken(ability.AbilityPlayer, game.SimpleCard)       {}
+func (gs *tdGameState) PreventDamage(any, int)                                   {}
 func (gs *tdGameState) MillCards(ability.AbilityPlayer, int)                     {}
 func (gs *tdGameState) ReanimateCreature(ability.AbilityPlayer, game.SimpleCard) {}
-func (gs *tdGameState) ScryLibrary(ability.AbilityPlayer, int)                  {}
-func (gs *tdGameState) TakeExtraTurn()                                       {}
+func (gs *tdGameState) ScryLibrary(ability.AbilityPlayer, int)                   {}
+func (gs *tdGameState) TakeExtraTurn()                                           {}
 
 // Bridge adapter implementing game.SimpleStack
 
@@ -70,7 +70,7 @@ func (a *bridgeAdapter) EnqueueSpell(name string, cmc int, manaCost string, type
 	return nil
 }
 
-func (a *bridgeAdapter) AddAbility(name string, controller any, action func(*game.Game, game.Event)) error {
+func (a *bridgeAdapter) AddAbility(name string, controller any, action func(*game.Game)) error {
 	// For now, this is a placeholder - in real implementation this would call
 	// into the ability package's Stack to add the ability for later resolution
 	_ = name

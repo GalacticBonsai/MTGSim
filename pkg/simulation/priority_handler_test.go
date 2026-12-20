@@ -145,3 +145,49 @@ func repeat(c game.SimpleCard, n int) []game.SimpleCard {
 	}
 	return out
 }
+
+// TestStackAwareHandler_PendingTriggersResolveThroughStack verifies triggers
+// queued by game events are put on the stack and only execute during stack
+// resolution, with the last APNAP trigger resolving first (CR 603.3).
+func TestStackAwareHandler_PendingTriggersResolveThroughStack(t *testing.T) {
+	p1 := game.NewEDHPlayer("A")
+	p2 := game.NewEDHPlayer("B")
+	g := game.NewGame(p1, p2)
+	h := NewStackAwareHandler(g, nil)
+
+	var order []string
+	g.AddTrigger(&game.Trigger{
+		On:         game.EventEntersBattlefield,
+		Controller: p1,
+		Action: func(*game.Game, game.Event) {
+			order = append(order, "A")
+		},
+	})
+	g.AddTrigger(&game.Trigger{
+		On:         game.EventEntersBattlefield,
+		Controller: p2,
+		Action: func(*game.Game, game.Event) {
+			order = append(order, "B")
+		},
+	})
+
+	p1.Hand = append(p1.Hand, game.SimpleCard{Name: "Bear", TypeLine: "Creature — Bear"})
+	if _, err := g.SummonCreature(p1, "Bear"); err != nil {
+		t.Fatalf("SummonCreature: %v", err)
+	}
+	if len(order) != 0 {
+		t.Fatalf("triggers resolved before priority/stack resolution: %v", order)
+	}
+	if !g.HasPendingTriggers() {
+		t.Fatal("expected pending triggers after ETB event")
+	}
+
+	h.ProcessPendingGameTriggers()
+
+	if len(order) != 2 || order[0] != "B" || order[1] != "A" {
+		t.Fatalf("expected reverse-APNAP stack resolution [B A], got %v", order)
+	}
+	if !h.spellCasting.GetStack().IsEmpty() {
+		t.Fatal("expected stack to be empty after trigger resolution")
+	}
+}

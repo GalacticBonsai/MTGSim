@@ -4,10 +4,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mtgsim/mtgsim/internal/logger"
 	abil "github.com/mtgsim/mtgsim/pkg/ability"
 	"github.com/mtgsim/mtgsim/pkg/bridge"
 	"github.com/mtgsim/mtgsim/pkg/game"
-	"github.com/mtgsim/mtgsim/internal/logger"
 )
 
 // StackAwareHandler implements PriorityHandler by running full APNAP
@@ -685,43 +685,92 @@ func (h *StackAwareHandler) CastCommanderThroughStack(ap *game.Player, c game.Si
 	return perm
 }
 
-// ProcessPendingGameTriggers fires any triggers queued by the game engine.
-// Triggers were already collected in APNAP order by handleTriggers. When a
-// StackAwareHandler is active, each trigger is logged as going through the
-// stack and the Action callback is invoked at the controlled point in the
-// turn loop (after SBA). A priority round is offered so opponents can
-// respond before the next phase action.
+// ProcessPendingGameTriggers puts triggers queued by the game engine onto the
+// ability stack in APNAP order and resolves them through the normal priority
+// system (CR 603.3). Opponents receive priority and may respond before any
+// triggered ability resolves (the last trigger stacked resolves first).
 func (h *StackAwareHandler) ProcessPendingGameTriggers() {
 	if !h.g.HasPendingTriggers() {
 		return
 	}
 	pending := h.g.DrainPendingTriggers()
+	stack := h.spellCasting.GetStack()
 
+	activeAP := h.activePlayer
+	if activeAP == nil {
+		activeAP = h.gameState.GetActivePlayer()
+	}
+	if activeAP == nil {
+		activeAP = h.spellCasting.GetPriorityManager().GetCurrentPlayer()
+	}
+	if activeAP != nil {
+		h.activePlayer = activeAP
+	}
+
+	pushed := 0
 	for _, pt := range pending {
 		if pt.Trigger == nil || pt.Trigger.Action == nil {
 			continue
 		}
+		trigger := pt.Trigger
+		event := pt.Event
 		actor := ""
-		if pt.Trigger.Controller != nil {
-			actor = pt.Trigger.Controller.GetName()
+		var controller abil.AbilityPlayer
+		if trigger.Controller != nil {
+			actor = trigger.Controller.GetName()
+			controller = h.gameState.GetPlayer(actor)
 		}
-		if h.log != nil {
-			h.log.Append(EDHEvent{
-				Turn:   h.g.GetTurnNumber(),
-				Phase:  phaseLabel(h.g.GetCurrentPhase()),
-				Kind:   EventTriggerResolved,
-				Actor:  actor,
-				Detail: "trigger",
-			})
+		if controller == nil {
+			controller = activeAP
 		}
-		pt.Trigger.Action(h.g, pt.Event)
+		if controller == nil {
+			for _, p := range h.g.GetPlayersRaw() {
+				if ap := h.gameState.GetPlayer(p.GetName()); ap != nil {
+					controller = ap
+					break
+				}
+			}
+		}
+
+		resolve := func() {
+			if h.log != nil {
+				h.log.Append(EDHEvent{
+					Turn:   h.g.GetTurnNumber(),
+					Phase:  phaseLabel(h.g.GetCurrentPhase()),
+					Kind:   EventTriggerResolved,
+					Actor:  actor,
+					Detail: "trigger",
+				})
+			}
+			trigger.Action(h.g, event)
+		}
+
+		if stack == nil || controller == nil {
+			// Degenerate setup with no stack/players: preserve legacy behavior.
+			resolve()
+			continue
+		}
+		stack.AddCustomAbility("trigger", controller, resolve)
+		pushed++
 	}
 
-	// Run a priority round so opponents can respond
-	if h.activePlayer != nil {
-		h.spellCasting.SetActivePlayer(h.activePlayer)
+	if stack == nil || stack.IsEmpty() || pushed == 0 {
+		h.g.ApplyStateBasedActions()
+		return
+	}
+
+	if activeAP != nil {
+		h.spellCasting.SetActivePlayer(activeAP)
+		h.spellCasting.SetPhase(phaseLabel(h.g.GetCurrentPhase()))
 		if err := h.spellCasting.ProcessPriority(); err != nil {
-			logger.LogCard("Priority round error after trigger resolution: %v", err)
+			logger.LogCard("Priority round error while resolving triggers: %v", err)
+		}
+	} else {
+		for !stack.IsEmpty() {
+			if err := stack.ResolveTop(); err != nil {
+				logger.LogCard("Trigger resolution error: %v", err)
+				break
+			}
 		}
 	}
 	h.g.ApplyStateBasedActions()
