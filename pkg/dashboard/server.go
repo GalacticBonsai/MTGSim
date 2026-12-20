@@ -92,47 +92,47 @@ type SuggestedDeckProvider func() *simulation.EDHSeat
 
 // Server serves the dashboard.
 type Server struct {
-	provider           ResultsProvider
-	edhProvider        EDHResultsProvider
-	edhGames           EDHGamesProvider
-	edhSummary         EDHSummaryProvider
-	cardLibrary        CardLibraryProvider
-	implReport         ImplementationReportProvider
-	gameRunner         GameRunner
-	suggestedDeck      *simulation.EDHSeat
-	suggestedDeckMu    sync.Mutex
-	recordUpload       func(name string)
-	deleteUpload       func(name string)
-	uploadedDecks      func() []string
-	cardDB             *card.CardDB
-	scryfallClient     *scryfall.Client
-	gameLogProvider    GameLogProvider
+	provider        ResultsProvider
+	edhProvider     EDHResultsProvider
+	edhGames        EDHGamesProvider
+	edhSummary      EDHSummaryProvider
+	cardLibrary     CardLibraryProvider
+	implReport      ImplementationReportProvider
+	gameRunner      GameRunner
+	suggestedDeck   *simulation.EDHSeat
+	suggestedDeckMu sync.Mutex
+	recordUpload    func(name string)
+	deleteUpload    func(name string)
+	uploadedDecks   func() []string
+	cardDB          *card.CardDB
+	scryfallClient  *scryfall.Client
+	gameLogProvider GameLogProvider
 
 	// In-memory byte caches for uploaded-filtered EDH results
-	uploadedEdhCache      []byte
-	uploadedEdhCached     time.Time
-	snapshotManager    *SnapshotManager
-	port               int
-	mux                *http.ServeMux
-	
+	uploadedEdhCache  []byte
+	uploadedEdhCached time.Time
+	snapshotManager   *SnapshotManager
+	port              int
+	mux               *http.ServeMux
+
 	// Cache for provider results to reduce lock contention
-	cacheMu              sync.RWMutex
-	cacheMaxAge          time.Duration
+	cacheMu     sync.RWMutex
+	cacheMaxAge time.Duration
 
 	dataResetter DataResetter
 
 	// In-memory byte caches for serialised API responses so we avoid
 	// re-computing and re-serialising on every poll cycle.
-	resultsCache         []byte
-	resultsCached        time.Time
-	edhResultsCacheBytes []byte
+	resultsCache          []byte
+	resultsCached         time.Time
+	edhResultsCacheBytes  []byte
 	edhResultsBytesCached time.Time
 
 	// Auth token for write endpoints (empty = no auth required).
 	authToken string
 
 	// Job-based execution (optional, replaces direct game runner).
-	jobCreator       JobCreator
+	jobCreator        JobCreator
 	jobStatusProvider JobStatusProvider
 }
 
@@ -173,14 +173,15 @@ func (s *Server) SetJobStatusProvider(fn JobStatusProvider) { s.jobStatusProvide
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
-		log.Printf("AUTH ENTER: authConfigured=%t method=%q path=%q host=%q authHeaderPresent=%v", s.authToken != "", r.Method, r.URL.Path, r.Host, authHeader != "")
-		log.Printf("AUTH ENTER: authEnabled=%t method=%q path=%q host=%q", s.authToken != "", r.Method, r.URL.Path, r.Host)
+		authHeaderPresent := authHeader != ""
+		log.Printf("AUTH ENTER: authConfigured=%t method=%q path=%q host=%q authHeaderPresent=%t", s.authToken != "", r.Method, r.URL.Path, r.Host, authHeaderPresent)
+		log.Printf("AUTH ENTER: authEnabled=%t method=%q path=%q host=%q authHeaderPresent=%t", s.authToken != "", r.Method, r.URL.Path, r.Host, authHeaderPresent)
 		if s.authToken == "" {
 			next(w, r)
 			return
 		}
 		if authHeader != "Bearer "+s.authToken {
-			log.Printf("AUTH MISMATCH: method=%q path=%q host=%q authHeaderPresent=%t", r.Method, r.URL.Path, r.Host, authHeader != "")
+			log.Printf("AUTH MISMATCH: method=%q path=%q host=%q authHeaderPresent=%t", r.Method, r.URL.Path, r.Host, authHeaderPresent)
 			log.Printf("AUTH MISMATCH: method=%q path=%q host=%q", r.Method, r.URL.Path, r.Host)
 			http.Error(w, `{"error":"unauthorized","from":"go_server"}`, http.StatusUnauthorized)
 			return
@@ -295,7 +296,7 @@ func (s *Server) Start() error {
 	s.registerRoutes()
 	addr := fmt.Sprintf(":%d", s.port)
 	log.Printf("Starting dashboard server on http://localhost%s\n", addr)
-	
+
 	// Timeouts are generous because some API handlers (e.g. handleResults)
 	// may block briefly on the simulation mutex before returning a cached
 	// response.  Caching ensures most requests complete in under 100 ms so
@@ -497,7 +498,9 @@ func (s *Server) handleEDHResults(w http.ResponseWriter, r *http.Request) {
 		for _, d := range allDecks {
 			if nameSet[d.DeckName] {
 				d2 := d
-				if light { d2.CardStats = nil }
+				if light {
+					d2.CardStats = nil
+				}
 				decks = append(decks, d2)
 			}
 		}
@@ -505,13 +508,17 @@ func (s *Server) handleEDHResults(w http.ResponseWriter, r *http.Request) {
 	} else {
 		for _, d := range allDecks {
 			d2 := d
-			if light { d2.CardStats = nil }
+			if light {
+				d2.CardStats = nil
+			}
 			decks = append(decks, d2)
 		}
 		totalDecks = len(decks)
 		limit := 100
 		if limitStr := r.URL.Query().Get("limit"); limitStr != "" {
-			if v, err := strconv.Atoi(limitStr); err == nil && v > 0 { limit = v }
+			if v, err := strconv.Atoi(limitStr); err == nil && v > 0 {
+				limit = v
+			}
 		}
 		if deckFilter == "" && !uploadedOnly && len(decks) > limit {
 			decks = decks[:limit]
@@ -585,9 +592,14 @@ func (s *Server) handleCardLibrary(w http.ResponseWriter, r *http.Request) {
 	resp := cardLibraryResponse{Enabled: true, Cards: lib}
 	if len(resp.Cards) > 500 {
 		filtered := make(map[string]stats.GlobalCardStats, 500)
-		type entry struct{ name string; casts int }
+		type entry struct {
+			name  string
+			casts int
+		}
 		var entries []entry
-		for name, s := range resp.Cards { entries = append(entries, entry{name, s.Casts}) }
+		for name, s := range resp.Cards {
+			entries = append(entries, entry{name, s.Casts})
+		}
 		sort.Slice(entries, func(i, j int) bool { return entries[i].casts > entries[j].casts })
 		for i := 0; i < 500 && i < len(entries); i++ {
 			filtered[entries[i].name] = resp.Cards[entries[i].name]
@@ -599,7 +611,9 @@ func (s *Server) handleCardLibrary(w http.ResponseWriter, r *http.Request) {
 		for name, card := range lib {
 			if c, ok := s.cardDB.GetCardByName(name); ok {
 				imageURL := card.ImageURL
-				if imageURL == "" && c.ImageURIs != nil { imageURL = c.ImageURIs.Normal }
+				if imageURL == "" && c.ImageURIs != nil {
+					imageURL = c.ImageURIs.Normal
+				}
 				resp.CardDB[name] = cardMeta{
 					TypeLine: c.TypeLine, CMC: c.CMC, ManaCost: c.ManaCost,
 					Colors: c.ColorIdentity, ImageURL: imageURL,
@@ -731,9 +745,9 @@ func (s *Server) handleGameStatus(w http.ResponseWriter, r *http.Request) {
 	if s.jobStatusProvider != nil {
 		pending, running := s.jobStatusProvider()
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"running":       running > 0 || pending > 0,
-			"pending_jobs":  pending,
-			"running_jobs":  running,
+			"running":      running > 0 || pending > 0,
+			"pending_jobs": pending,
+			"running_jobs": running,
 		})
 		return
 	}
@@ -751,7 +765,7 @@ func (s *Server) handleGameStatus(w http.ResponseWriter, r *http.Request) {
 // handleSuggestedDeck returns the current suggested deck for testing
 func (s *Server) handleSuggestedDeck(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	deck := s.GetSuggestedDeck()
 	if deck == nil {
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -759,7 +773,7 @@ func (s *Server) handleSuggestedDeck(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	
+
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"name": deck.DeckPath,
 	})
@@ -768,7 +782,7 @@ func (s *Server) handleSuggestedDeck(w http.ResponseWriter, r *http.Request) {
 // handleUploadDeck handles deck file uploads and sets as suggested deck
 func (s *Server) handleUploadDeck(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -776,7 +790,7 @@ func (s *Server) handleUploadDeck(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	
+
 	if s.cardDB == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -784,7 +798,7 @@ func (s *Server) handleUploadDeck(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	
+
 	// Parse multipart form with max 10MB
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -793,7 +807,7 @@ func (s *Server) handleUploadDeck(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	
+
 	file, handler, err := r.FormFile("deck")
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -803,7 +817,7 @@ func (s *Server) handleUploadDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = file.Close() }()
-	
+
 	// Create a temporary file
 	tmpFile, err := os.CreateTemp("", "deck-*.txt")
 	if err != nil {
@@ -814,7 +828,7 @@ func (s *Server) handleUploadDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = os.Remove(tmpFile.Name()) }()
-	
+
 	// Copy uploaded file to temp file
 	if _, err := io.Copy(tmpFile, file); err != nil {
 		_ = tmpFile.Close()
@@ -825,7 +839,7 @@ func (s *Server) handleUploadDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = tmpFile.Close()
-	
+
 	// Parse the deck
 	commanders, main, side, err := deck.ImportCommanderDeckfileWithCommanders(tmpFile.Name(), s.cardDB)
 	if err != nil {
@@ -835,25 +849,25 @@ func (s *Server) handleUploadDeck(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	
+
 	// Convert card.Card to game.SimpleCard
 	convertCards := func(cards []card.Card) []game.SimpleCard {
 		result := make([]game.SimpleCard, len(cards))
 		for i, c := range cards {
 			result[i] = game.SimpleCard{
-				Name:           c.Name,
-				TypeLine:       c.TypeLine,
-				Power:          c.Power,
-				Toughness:      c.Toughness,
-				OracleText:     c.OracleText,
-				Colors:         c.Colors,
-				ColorIdentity:  c.ColorIdentity,
-				ManaCost:       c.ManaCost,
+				Name:          c.Name,
+				TypeLine:      c.TypeLine,
+				Power:         c.Power,
+				Toughness:     c.Toughness,
+				OracleText:    c.OracleText,
+				Colors:        c.Colors,
+				ColorIdentity: c.ColorIdentity,
+				ManaCost:      c.ManaCost,
 			}
 		}
 		return result
 	}
-	
+
 	// Determine deck name: prefer explicit name from file, fallback to uploaded filename
 	deckName := main.Name
 	if deckName == "" || strings.Contains(deckName, "/tmp/deck-") {
@@ -872,15 +886,15 @@ func (s *Server) handleUploadDeck(w http.ResponseWriter, r *http.Request) {
 		Sideboard:  convertCards(side.Cards),
 		Commanders: convertCards(commanders),
 	}
-	
+
 	// Set as suggested deck
 	s.SetSuggestedDeck(&seat)
-	
+
 	// Persist to uploaded decks table
 	if s.recordUpload != nil {
 		s.recordUpload(deckName)
 	}
-	
+
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"message": "deck uploaded and set",
 		"name":    handler.Filename,
@@ -955,7 +969,7 @@ func (s *Server) handleCardRecommendations(w http.ResponseWriter, r *http.Reques
 
 	recs := GenerateDeckRecommendations(deckStats, cardLib, s.cardDB)
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"enabled": true,
+		"enabled":         true,
 		"recommendations": recs,
 	})
 }
@@ -998,7 +1012,7 @@ func (s *Server) handleSideboardSuggestions(w http.ResponseWriter, r *http.Reque
 
 	suggs := GenerateSideboardSuggestions(deckStats, edhStats, cardLib, s.cardDB)
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"enabled": true,
+		"enabled":     true,
 		"suggestions": suggs,
 	})
 }
@@ -1035,7 +1049,7 @@ func (s *Server) handleMatchupMatrix(w http.ResponseWriter, r *http.Request) {
 
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"enabled": true,
-		"decks": decks,
+		"decks":   decks,
 	})
 }
 
@@ -1056,11 +1070,11 @@ func (s *Server) handleCardSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cardLib := s.cardLibrary()
-	
+
 	// Simple card search - can be enhanced with Scryfall API integration
 	results := []map[string]any{}
 	queryLower := strings.ToLower(query)
-	
+
 	count := 0
 	for name, stats := range cardLib {
 		if strings.Contains(strings.ToLower(name), queryLower) {
@@ -1119,8 +1133,8 @@ func (s *Server) handleSaveSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"success": true,
-		"name":    name,
+		"success":   true,
+		"name":      name,
 		"timestamp": time.Now().Unix(),
 	})
 }
@@ -1143,10 +1157,10 @@ func (s *Server) handleListSnapshots(w http.ResponseWriter, r *http.Request) {
 
 	// Return summary of snapshots
 	type SnapshotSummary struct {
-		Name       string    `json:"name"`
-		Timestamp  time.Time `json:"timestamp"`
-		DeckCount  int       `json:"deck_count"`
-		AverageWR  float64   `json:"average_wr"`
+		Name      string    `json:"name"`
+		Timestamp time.Time `json:"timestamp"`
+		DeckCount int       `json:"deck_count"`
+		AverageWR float64   `json:"average_wr"`
 	}
 
 	summaries := []SnapshotSummary{}
@@ -1192,8 +1206,8 @@ func (s *Server) handleSnapshotComparison(w http.ResponseWriter, r *http.Request
 
 	comp := CompareSnapshots(snapshots[1], snapshots[0])
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"enabled":      true,
-		"comparison":   comp,
+		"enabled":    true,
+		"comparison": comp,
 	})
 }
 
