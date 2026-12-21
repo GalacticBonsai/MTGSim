@@ -160,17 +160,22 @@ MTGSim/
 |---|---|---|
 | `/` | GET | Dashboard UI |
 | `/api/health` | GET | Health check |
+| `/api/results` | GET | 1v1 simulation results |
 | `/api/edh-results` | GET | Per-deck EDH stats |
-| `/api/edh-summary` | GET | Global EDH aggregates |
 | `/api/edh-games` | GET | Recent pod records |
 | `/api/card-library` | GET | Global per-card stats |
-| `/api/card-db` | GET | Card metadata from Scryfall |
+| `/api/implementation` | GET | Implementation report, when enabled |
 | `/api/run-games` | POST | Trigger additional simulations |
 | `/api/game-status` | GET | Running/polling state |
-| `/api/uploaded-decks` | GET/POST/DELETE | Uploaded deck management |
+| `/api/upload-deck` | POST | Upload a deck in the multipart field `deck` |
+| `/api/uploaded-decks` | GET / DELETE | List uploaded decks or delete the deck named by `name` |
+| `/api/card-recommendations` | GET | Cut/add recommendations for the named `deck` |
+| `/api/card-search` | GET | Search card metadata using `q` |
+| `/api/snapshots` | GET | Summaries of saved snapshots, when enabled |
+| `/api/snapshot-comparison` | GET | Compare the two most recent saved snapshots |
+| `/api/meta-trends` | GET | Trends across saved snapshots |
 | `/api/reset-card-library` | POST | Clear card stats |
 | `/api/reset-game-logs` | POST | Clear game logs |
-| `/api/deck-analysis` | GET | Cut/add recommendations for a deck |
 
 ---
 
